@@ -374,7 +374,14 @@ async function closeSheet(shift: ShiftSummary) {
   const sheet = openSheet(`<div class="sheet-head"><h2>Contar y cerrar turno</h2><button type="button" class="btn btn-ghost" data-close>Volver</button></div><p class="t-sm muted">Calculando lo que debería haber en el cajón…</p>`, "Cerrar turno");
   sheet.el.querySelector<HTMLButtonElement>("[data-close]")!.onclick = sheet.close;
   const exp = await expectedFor(shift);
-  const rows = exp.list.filter(e => e.expectedMinor !== 0 || shift.currencies.some(c => c.currency === e.currency));
+  // Una fila por cada moneda del turno, aunque la nube no la devuelva (turno abierto sin fondo ni cobros): si no, no hay
+  // casilla donde contar y el cierre responde «Falta el conteo de USD» (Zaymi, 12-dic-2026).
+  const rows: Expected[] = [
+    ...exp.list.filter(e => e.expectedMinor !== 0 || shift.currencies.some(c => c.currency === e.currency)),
+    ...shift.currencies
+      .filter(c => !exp.list.some(e => e.currency === c.currency))
+      .map(c => ({ currency: c.currency, expectedMinor: 0, lines: [] as Array<[string, number]> })),
+  ];
   sheet.el.innerHTML = `
     <div class="sheet-head"><h2>Contar y cerrar turno</h2><button type="button" class="btn btn-ghost" data-close>Volver</button></div>
     <form class="nx-form">
