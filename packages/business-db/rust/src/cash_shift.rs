@@ -906,6 +906,8 @@ pub fn close_shift(
     input: &CloseShiftInput,
 ) -> CashResult<ShiftSummary> {
     require_id(&input.outbox_id, "evento")?;
+    // Conteos en 0 que pone el sistema (moneda sin nada que contar); declarado antes que 'counted' para que lo pueda prestar.
+    let mut implicit_zero: Vec<(String, String)> = Vec::new();
     let mut counted: BTreeMap<String, (&str, i64)> = BTreeMap::new();
     for count in &input.counts {
         require_id(&count.count_id, "conteo")?;
@@ -975,6 +977,25 @@ pub fn close_shift(
     // Currencies that only appear through POS sales still have to be counted.
     for currency in totals.keys() {
         track_currency(&tx, &input.shift_id, currency)?;
+    }
+    // Una moneda sin fondo, sin ventas y sin movimientos (esperado 0) no tiene nada que contar: cuenta como 0
+    // (12-dic-2026: turno abierto sin fondo → «Falta el conteo de USD» sin casilla donde ponerlo).
+    for (currency, summary) in &totals {
+        if !counted.contains_key(currency)
+            && summary.expected_minor == 0
+            && summary.opening_float_minor == 0
+            && summary.sales_cash_minor == 0
+            && summary.other_in_minor == 0
+            && summary.other_out_minor == 0
+        {
+            implicit_zero.push((
+                currency.clone(),
+                format!("{}-auto-{}", input.outbox_id, currency),
+            ));
+        }
+    }
+    for (currency, count_id) in &implicit_zero {
+        counted.insert(currency.clone(), (count_id.as_str(), 0));
     }
     for currency in totals.keys() {
         if !counted.contains_key(currency) {

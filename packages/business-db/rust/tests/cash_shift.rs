@@ -474,6 +474,23 @@ fn close_requires_every_currency_and_is_atomic() {
 }
 
 #[test]
+fn close_counts_unused_currency_as_zero() {
+    // Turno abierto sin fondo: USD no tiene nada que contar, no debe bloquear el cierre.
+    let mut conn = db();
+    let s = scope("android-pilot-01");
+    open_shift(&mut conn, &s, &open_input("s1", &[("USD", 0)])).unwrap();
+    let summary = close_shift(&mut conn, &s, &close_input("s1", vec![])).unwrap();
+    assert_eq!(summary.status, "closed");
+    assert_eq!(
+        scalar(
+            &conn,
+            "SELECT COUNT(*) FROM local_cash_shift_counts WHERE currency='USD' AND counted_minor=0 AND difference_minor=0"
+        ),
+        1
+    );
+}
+
+#[test]
 fn close_records_difference_per_currency() {
     let mut conn = db();
     let s = scope("android-pilot-01");
